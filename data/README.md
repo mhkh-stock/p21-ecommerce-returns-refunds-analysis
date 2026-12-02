@@ -23,7 +23,7 @@ channel story and a real monthly story to surface.
 | channel | text | One of 4: Website, Daraz, Facebook, WhatsApp |
 | product_name | text | One of 20 products (4 per category) |
 | product_sku | text | `FAS-001` … `SPO-004`; the product key |
-| quantity | integer | 1 or 2; 15% of orders are 2 units |
+| quantity | integer | 1 or 2; 2 units in 205 of the 1,200 orders (17.08% — drawn with 15% probability) |
 | order_value_pkr | integer | Product price × quantity (PKR) |
 | return_status | text | Kept or Returned |
 | return_reason | text | Empty for kept orders; one of 6 reasons for returns: Wrong size, Defective/damaged, Wrong item sent, Late delivery, Quality not as expected, Changed mind |

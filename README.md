@@ -60,7 +60,7 @@ split is measured from the file, not assumed.
 
 **Limits, stated upfront:** return rates from 1,200 orders are an
 estimate of the store's behaviour, not a census — a product with
-34 orders has a wider margin of error than one with 96, and the
+31 orders has a wider margin of error than one with 96, and the
 workbook shows the order count next to every rate. Return reasons
 are the customer's stated reason; a "quality not as expected"
 return can hide a sizing problem underneath. The fix-first actions
@@ -89,8 +89,8 @@ back.
 | `src/analyze.py` | Recomputes every headline number from the raw CSV |
 | `src/build_workbook.py` | Builds the workbook: 8 sheets, live formulas |
 | `src/build_report.py` | Builds the 2-page PDF + charts from `outputs/summary.json` |
-| `src/checks.py` | Data-quality + reconciliation checks as code — 326 checks, all passing |
-| `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.6.3` (Python 3.12) |
+| `src/checks.py` | Data-quality + reconciliation checks as code — 346 checks, all passing |
+| `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
 ## How it fits together
 
@@ -102,7 +102,7 @@ Client orders export (same columns) ──▶ src/analyze.py ──▶ summary.j
                                                  │              (8 sheets, live formulas)
                                                  ▼
                                        src/build_report.py ──▶ returns_report.pdf (2 pages)
-                                                 ▲ src/checks.py verifies all of it (326 checks)
+                                                 ▲ src/checks.py verifies all of it (346 checks)
 ```
 
 ## Headline numbers (SAMPLE — PakBazaar, 6 months)
@@ -251,11 +251,13 @@ recompute exactly, with zero error values.
 ## Reproduce it (2 minutes)
 
 ```bash
+pip install -r requirements.txt   # first time only (pinned versions, verified with Python 3.12)
 python3 src/generate_data.py   # rebuild the SAMPLE file (seed 20261117)
 python3 src/analyze.py         # summary.json + returns_report.md
 python3 src/build_workbook.py  # outputs/returns_report_SAMPLE.xlsx
 python3 src/build_report.py    # outputs/returns_report.pdf (2 pages)
-python3 src/checks.py          # 326 checks — expect all passing
+soffice --headless --calc --convert-to xlsx --outdir outputs/.recalc outputs/returns_report_SAMPLE.xlsx   # recalculate the workbook's formulas (LibreOffice)
+python3 src/checks.py          # 346 checks — expect all passing
 ```
 
 On a real client file, replace `data/raw/orders_SAMPLE.csv`

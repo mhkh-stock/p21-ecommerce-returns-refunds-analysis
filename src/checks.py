@@ -657,6 +657,17 @@ check("Products J4 is money lost = refunded + shipping",
       prw["J4"].value == "=H4+I4", str(prw["J4"].value))
 check("Products total row D24 sums orders",
       prw["D24"].value == "=SUM(D4:D23)", str(prw["D24"].value))
+# Top reason per product: the workbook's label column must agree with
+# the recompute. The label is a tie-break (REASONS order, first wins),
+# and the workbook used to count in raw-file order, so it disagreed
+# with summary.json on tied products (Smart Watch, Shampoo, Cricket
+# Bat) — the two paths must agree.
+for sku, v in products.items():
+    row = next(r for r in range(4, 24)
+               if prw.cell(row=r, column=2).value == sku)
+    check(f"Products {v['name']}: top reason matches recompute",
+          prw.cell(row=row, column=13).value == v["top_reason"],
+          str(prw.cell(row=row, column=13).value))
 mow = wb["Monthly Trend"]
 check("Monthly B4 is a COUNTIFS over Returns month",
       isinstance(mow["B4"].value, str)

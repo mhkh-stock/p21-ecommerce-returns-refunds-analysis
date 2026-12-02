@@ -74,14 +74,17 @@ def main():
     n = len(raw)
     last = n + 1  # last data row on Returns (row 1 = header)
 
-    # top reason per product, from the raw file (labels, not totals)
+    # top reason per product, from the raw file (labels, not totals).
+    # Counted in REASONS order so a tie breaks the same way as
+    # src/analyze.py does (first reason in REASONS order wins) — the
+    # two paths must agree on every product's top reason.
     top_reason = {}
     for r in raw:
         if r["return_status"] == "Returned":
             top_reason.setdefault(r["product_sku"], {})
             d = top_reason[r["product_sku"]]
             d[r["return_reason"]] = d.get(r["return_reason"], 0) + 1
-    top_reason = {k: max(v, key=lambda x: v[x])
+    top_reason = {k: max(REASONS, key=lambda x: v.get(x, 0))
                   for k, v in top_reason.items()}
 
     wb = Workbook()
@@ -522,7 +525,7 @@ def main():
          "measured, not typed."),
         ("Limits", "Return rates from 1,200 orders are an estimate "
          "of the store's behaviour, not a census — a product with "
-         "34 orders has a wider margin of error than one with 96, "
+         "31 orders has a wider margin of error than one with 96, "
          "and the workbook shows the order count next to every "
          "rate. Return reasons are the customer's stated reason; "
          "a 'quality not as expected' return can hide a sizing "
