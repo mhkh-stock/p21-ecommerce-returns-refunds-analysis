@@ -89,7 +89,7 @@ back.
 | `src/analyze.py` | Recomputes every headline number from the raw CSV |
 | `src/build_workbook.py` | Builds the workbook: 8 sheets, live formulas |
 | `src/build_report.py` | Builds the 2-page PDF + charts from `outputs/summary.json` |
-| `src/checks.py` | Data-quality + reconciliation checks as code — 346 checks, all passing |
+| `src/checks.py` | Data-quality + reconciliation checks as code — 368 checks, all passing |
 | `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
 ## How it fits together
@@ -102,7 +102,7 @@ Client orders export (same columns) ──▶ src/analyze.py ──▶ summary.j
                                                  │              (8 sheets, live formulas)
                                                  ▼
                                        src/build_report.py ──▶ returns_report.pdf (2 pages)
-                                                 ▲ src/checks.py verifies all of it (346 checks)
+                                                 ▲ src/checks.py verifies all of it (368 checks)
 ```
 
 ## Headline numbers (SAMPLE — PakBazaar, 6 months)
@@ -230,7 +230,8 @@ February (14.46%).
    together — every one of those is a return the store caused.
    Running Sneakers alone lost PKR 105,378 (27 returns). A
    one-minute check before sealing the box removes most of it.
-4. **Plan for the sale spike before the next one.** 2026-03 had
+4. **Plan for a month like 2026-03 before the next one.**
+   2026-03 had
    the highest return rate of the half year (23.73%, 56 returns)
    and 2026-04 lost the most money (PKR 156,761). Sale months
    bring the volume — and the returns. Staff the returns desk and
@@ -257,7 +258,7 @@ python3 src/analyze.py         # summary.json + returns_report.md
 python3 src/build_workbook.py  # outputs/returns_report_SAMPLE.xlsx
 python3 src/build_report.py    # outputs/returns_report.pdf (2 pages)
 soffice --headless --calc --convert-to xlsx --outdir outputs/.recalc outputs/returns_report_SAMPLE.xlsx   # recalculate the workbook's formulas (LibreOffice)
-python3 src/checks.py          # 346 checks — expect all passing
+python3 src/checks.py          # 368 checks — expect all passing
 ```
 
 On a real client file, replace `data/raw/orders_SAMPLE.csv`

@@ -17,6 +17,7 @@ Exit code 0 when every check passes, 1 otherwise.
 import csv
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -80,8 +81,13 @@ def group_stats(rows):
     }
 
 
-raw = list(csv.DictReader(open(RAW / "orders_SAMPLE.csv",
-                               encoding="utf-8")))
+try:
+    raw = list(csv.DictReader(open(RAW / "orders_SAMPLE.csv",
+                                   encoding="utf-8")))
+except FileNotFoundError:
+    print(f"FAIL: orders file not found: "
+          f"{RAW / 'orders_SAMPLE.csv'}")
+    sys.exit(1)
 rows = []
 for r in raw:
     is_ret = 1 if r["return_status"] == "Returned" else 0
@@ -365,7 +371,12 @@ for c in CHANNELS:
           str(by_channel[c]["return_rate"]))
 
 # ── summary JSON ─────────────────────────────────────────────────────
-s = json.loads(SUMMARY.read_text(encoding="utf-8"))
+try:
+    s = json.loads(SUMMARY.read_text(encoding="utf-8"))
+except FileNotFoundError:
+    print(f"FAIL: summary not found: {SUMMARY} — run "
+          "src/analyze.py first.")
+    sys.exit(1)
 check("JSON total orders = 1200", s["total_orders"] == total)
 check("JSON total returns matches recompute",
       s["total_returns"] == len(returned))
@@ -437,6 +448,19 @@ check("JSON action 3 names Electronics",
       "Electronics" in s["actions"][2]["title"])
 check("JSON action 4 names the worst month",
       worst_month in s["actions"][3]["detail"])
+check("JSON action 1 names the worst category",
+      worst_cat in s["actions"][0]["detail"])
+check("JSON action 1 title follows the top reason",
+      "sizing" in s["actions"][0]["title"].lower()
+      if top_reason == "Wrong size"
+      else top_reason.lower() in s["actions"][0]["title"].lower())
+check("JSON action 2 does not compare the worst channel to itself",
+      f"gap against the {worst_chan} channel"
+      not in s["actions"][1]["detail"])
+check("JSON action 4 title names the worst month",
+      worst_month in s["actions"][3]["title"])
+check("JSON top reason by money matches recompute",
+      s["top_reason_by_money"] == top_reason_money)
 
 
 def read_csv(name):
@@ -500,7 +524,12 @@ check("monthly CSV March rate change = +9.27 (Mar minus Feb)",
       float(mcsv[2]["return_rate_change_points"]) == 9.27)
 
 # ── workbook (formulas) ───────────────────────────────────────────────
-wb = load_workbook(WORKBOOK)
+try:
+    wb = load_workbook(WORKBOOK)
+except FileNotFoundError:
+    print(f"FAIL: workbook not found: {WORKBOOK} — run "
+          "src/build_workbook.py first.")
+    sys.exit(1)
 check("sheets = Dashboard, Returns, By Category, By Channel, "
       "By Reason, Products, Monthly Trend, Method",
       wb.sheetnames == ["Dashboard", "Returns", "By Category",
@@ -865,14 +894,19 @@ else:
 # ── PDF + markdown ─────────────────────────────────────────────────────
 check("returns_report.pdf exists", PDF.exists())
 if PDF.exists():
-    info = subprocess.run(["pdfinfo", str(PDF)], capture_output=True,
-                          text=True)
-    pages = re.search(r"Pages:\s+(\d+)", info.stdout)
+    if shutil.which("pdfinfo") and shutil.which("pdftotext"):
+        info = subprocess.run(["pdfinfo", str(PDF)],
+                              capture_output=True, text=True)
+        pages = re.search(r"Pages:\s+(\d+)", info.stdout)
+        text = subprocess.run(["pdftotext", str(PDF), "-"],
+                              capture_output=True, text=True).stdout
+    else:
+        pages, text = None, ""
+        print("  NOTE: pdfinfo/pdftotext not found (poppler-utils) "
+              "— PDF checks fail cleanly below")
     check("PDF has exactly 2 pages",
           pages is not None and int(pages.group(1)) == 2,
-          info.stdout.splitlines()[0] if info.stdout else "pdfinfo failed")
-    text = subprocess.run(["pdftotext", str(PDF), "-"], capture_output=True,
-                          text=True).stdout
+          "pdfinfo unavailable or wrong page count")
     check("PDF text contains 1,200", "1,200" in text)
     check("PDF text contains return rate 18.08", "18.08" in text)
     check("PDF text contains money lost 616,028", "616,028" in text)
@@ -889,8 +923,23 @@ if MD.exists():
     check("MD contains top reason Wrong size", "Wrong size" in md)
     check("MD contains 4 recommendations",
           md.count("**Fix sizing") + md.count("**Tighten the Daraz")
-          + md.count("**Quality-check") + md.count("**Plan for the sale")
-          == 4)
+          + md.count("**Quality-check")
+          + md.count("**Plan for a month like") == 4)
+    check("MD channel narrative names the worst channel as the "
+          "problem", f"channel problem is {worst_chan}" in md)
+    check("MD reason narrative names the top reason by money",
+          top_reason_money in md)
+
+for src_name in ("analyze.py", "build_report.py",
+                 "build_workbook.py"):
+    src_text = (PROJECT / "src" / src_name).read_text(
+        encoding="utf-8")
+    for stale in ("March sale spike", "Fashion is the worst",
+                  "channel problem is Daraz",
+                  "sale spike",
+                  "Top reason by count and by money: {"):
+        check(f"{src_name} hardcodes no sample fact: {stale!r}",
+              stale not in src_text)
 
 print(f"\n{len(ran) - len(fails)}/{len(ran)} checks passed")
 if fails:

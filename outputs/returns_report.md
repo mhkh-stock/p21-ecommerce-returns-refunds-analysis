@@ -70,13 +70,13 @@ Of 1,200 orders, 217 came back (18.08%). Refunds took PKR 564,528 off gross reve
 | 2026-05 | 165 | 25 | 15.15% | PKR 578,410 | PKR 62,581 | PKR 68,531 | -5.25 |
 | 2026-06 | 228 | 35 | 15.35% | PKR 826,331 | PKR 81,875 | PKR 89,975 | +0.20 |
 
-**Worst month by rate: 2026-03 (23.73%)** — the March sale spike. But the most money was lost in **2026-04 (PKR 156,761)**, when pricier orders came back. Best month: 2026-02 (14.46%).
+**Worst month by rate: 2026-03 (23.73%)**. The most money was lost in **2026-04 (PKR 156,761)**. Best month: 2026-02 (14.46%).
 
 ## 8. Four actions — fix first, in this order
 
 1. **Fix sizing first — it is the biggest leak.** Wrong size is the top return reason: 47 of 217 returns (21.66%), costing PKR 157,156 (25.51% of all money lost). Fashion is the worst category (30.17% return rate, PKR 317,659 lost) and Women's Lawn 3pc Suit is the worst product by rate (33.33%, 32 of 96 orders). Publish real measurements and a size chart on the Fashion listings before spending on anything else.
 2. **Tighten the Daraz channel.** Daraz has the highest return rate at 21.3% (82 of 385 orders), against Facebook at 14.67%, and lost PKR 212,039. Check that its listing photos, sizes and descriptions match what is actually shipped — the gap against the Website channel is a listing problem, not a customer problem.
 3. **Quality-check before dispatch, starting with Electronics.** Defective/damaged (32 returns, PKR 50,337 lost) plus wrong item sent (25 returns, PKR 38,590 lost) cost PKR 88,927 together — every one of those is a return the store caused. Running Sneakers alone lost PKR 105,378 (27 returns). A one-minute check before sealing the box removes most of it.
-4. **Plan for the sale spike before the next one.** 2026-03 had the highest return rate of the half year (23.73%, 56 returns) and 2026-04 lost the most money (PKR 156,761). Sale months bring the volume — and the returns. Staff the returns desk and tighten size and quality checks before the next sale, not after it.
+4. **Plan for a month like 2026-03 before the next one.** 2026-03 had the highest return rate of the period (23.73%, 56 returns) and 2026-04 lost the most money (PKR 156,761). Peak months bring the volume — and the returns. Staff the returns desk and tighten size and quality checks before the next peak, not after it.
 
 > Every number in this report is recomputed from `data/raw/orders_SAMPLE.csv` by `src/analyze.py` — nothing is typed by hand. Run `python3 src/checks.py` to re-verify.

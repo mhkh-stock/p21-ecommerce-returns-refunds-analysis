@@ -27,39 +27,34 @@ Writes:
 """
 import csv
 import json
+import sys
+from datetime import date
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
 RAW = PROJECT / "data" / "raw"
 
-CATEGORIES = ["Fashion", "Electronics", "Home & Kitchen", "Beauty",
-              "Sports"]
-CHANNELS = ["Website", "Daraz", "Facebook", "WhatsApp"]
-MONTHS = [f"2026-{m:02d}" for m in range(1, 7)]
-REASONS = ["Wrong size", "Defective/damaged", "Wrong item sent",
-           "Late delivery", "Quality not as expected", "Changed mind"]
-PRODUCTS = [
-    ("Men's Kurta — Navy", "FAS-001", "Fashion"),
-    ("Women's Lawn 3pc Suit", "FAS-002", "Fashion"),
-    ("Running Sneakers", "FAS-003", "Fashion"),
-    ("Kids Frock — Pink", "FAS-004", "Fashion"),
-    ("Wireless Earbuds", "ELE-001", "Electronics"),
-    ("Power Bank 10000mAh", "ELE-002", "Electronics"),
-    ("Smart Watch", "ELE-003", "Electronics"),
-    ("LED Bulb Pack (4 pcs)", "ELE-004", "Electronics"),
-    ("Dinner Set (32 pcs)", "HOM-001", "Home & Kitchen"),
-    ("Bedsheet Set — King", "HOM-002", "Home & Kitchen"),
-    ("Non-stick Cookware Set", "HOM-003", "Home & Kitchen"),
-    ("Wall Clock — Wooden", "HOM-004", "Home & Kitchen"),
-    ("Face Serum 30ml", "BEA-001", "Beauty"),
-    ("Lipstick Set (6 pcs)", "BEA-002", "Beauty"),
-    ("Shampoo 500ml", "BEA-003", "Beauty"),
-    ("Perfume 50ml", "BEA-004", "Beauty"),
-    ("Cricket Bat — Kashmir Willow", "SPO-001", "Sports"),
-    ("Gym Gloves", "SPO-002", "Sports"),
-    ("Football — Size 5", "SPO-003", "Sports"),
-    ("Yoga Mat 6mm", "SPO-004", "Sports"),
-]
+# Preferred display order for the sample's groups; any other values
+# found in the file are appended (sorted), never dropped — a real
+# export with a new category, channel, month, reason or product must
+# still sum to the headline numbers.
+CATEGORY_ORDER = ["Fashion", "Electronics", "Home & Kitchen",
+                  "Beauty", "Sports"]
+CHANNEL_ORDER = ["Website", "Daraz", "Facebook", "WhatsApp"]
+REASON_ORDER = ["Wrong size", "Defective/damaged", "Wrong item sent",
+                "Late delivery", "Quality not as expected",
+                "Changed mind"]
+SKU_ORDER = ["FAS-001", "FAS-002", "FAS-003", "FAS-004",
+             "ELE-001", "ELE-002", "ELE-003", "ELE-004",
+             "HOM-001", "HOM-002", "HOM-003", "HOM-004",
+             "BEA-001", "BEA-002", "BEA-003", "BEA-004",
+             "SPO-001", "SPO-002", "SPO-003", "SPO-004"]
+
+
+def ordered(values, preferred):
+    seen = set(values)
+    return ([v for v in preferred if v in seen]
+            + sorted(seen - set(preferred)))
 
 
 def pct(n, d):
@@ -85,8 +80,17 @@ def group_stats(rows):
 
 
 def main():
-    raw = list(csv.DictReader(
-        open(RAW / "orders_SAMPLE.csv", encoding="utf-8")))
+    try:
+        raw = list(csv.DictReader(
+            open(RAW / "orders_SAMPLE.csv", encoding="utf-8")))
+    except FileNotFoundError:
+        print(f"FAIL: orders file not found: "
+              f"{RAW / 'orders_SAMPLE.csv'} — put the orders export "
+              f"there (same columns) and re-run.")
+        sys.exit(1)
+    if not raw:
+        print("FAIL: orders file has no rows — nothing to analyse.")
+        sys.exit(1)
     rows = []
     for r in raw:
         is_ret = 1 if r["return_status"] == "Returned" else 0
@@ -109,6 +113,14 @@ def main():
             "money_lost_pkr": refund + ship if is_ret else 0,
         })
     total = len(rows)
+    categories = ordered([r["category"] for r in rows],
+                         CATEGORY_ORDER)
+    channels = ordered([r["channel"] for r in rows], CHANNEL_ORDER)
+    months = sorted({r["month"] for r in rows})
+    first_day = min(r["order_date"] for r in rows)
+    last_day = max(r["order_date"] for r in rows)
+    n_days = (date.fromisoformat(last_day)
+              - date.fromisoformat(first_day)).days + 1
     overall = group_stats(rows)
     returned = [r for r in rows if r["is_returned"]]
     refunded_n = sum(1 for r in returned
@@ -117,7 +129,7 @@ def main():
                      if r["resolution"] == "Replaced")
 
     by_category = []
-    for c in CATEGORIES:
+    for c in categories:
         by_category.append({"category": c,
                             **group_stats([r for r in rows
                                            if r["category"] == c])})
@@ -126,7 +138,7 @@ def main():
     best_cat = cat_by_rate[-1]
 
     by_channel = []
-    for c in CHANNELS:
+    for c in channels:
         by_channel.append({"channel": c,
                            **group_stats([r for r in rows
                                           if r["channel"] == c])})
@@ -134,8 +146,10 @@ def main():
     worst_chan = chan_by_rate[0]
     best_chan = chan_by_rate[-1]
 
+    reasons = ordered([r["return_reason"] for r in returned],
+                      REASON_ORDER)
     by_reason = []
-    for reason in REASONS:
+    for reason in reasons:
         rs = [r for r in returned if r["return_reason"] == reason]
         by_reason.append({
             "reason": reason, "returns": len(rs),
@@ -152,14 +166,15 @@ def main():
     top_reason_money = max(by_reason, key=lambda x: x["money_lost"])
 
     by_product = []
-    for name, sku, cat in PRODUCTS:
+    for sku in ordered([r["product_sku"] for r in rows], SKU_ORDER):
         rs = [r for r in rows if r["product_sku"] == sku]
+        name, cat = rs[0]["product_name"], rs[0]["category"]
         rs_ret = [r for r in rs if r["is_returned"]]
         top_r = None
         if rs_ret:
             counts = {reason: sum(1 for r in rs_ret
                                   if r["return_reason"] == reason)
-                      for reason in REASONS}
+                      for reason in reasons}
             top_r = max(counts, key=lambda k: counts[k])
         by_product.append({
             "product_name": name, "product_sku": sku, "category": cat,
@@ -170,7 +185,7 @@ def main():
     worst_prod_money = max(by_product, key=lambda x: x["money_lost"])
 
     by_month = []
-    for m in MONTHS:
+    for m in months:
         by_month.append({"month": m,
                          **group_stats([r for r in rows
                                         if r["month"] == m])})
@@ -183,33 +198,61 @@ def main():
     best_month = min(by_month, key=lambda m: m["return_rate"])
     worst_month_money = max(by_month, key=lambda m: m["money_lost"])
 
-    # fix-first actions, built from the numbers above
-    fashion_lost = next(c for c in by_category
-                        if c["category"] == "Fashion")
-    defective = next(x for x in by_reason
-                     if x["reason"] == "Defective/damaged")
-    wrong_item = next(x for x in by_reason
-                      if x["reason"] == "Wrong item sent")
+    # fix-first actions, built from the numbers above — every name
+    # is computed from the data, never typed from the sample
+    zero_reason = {"returns": 0, "money_lost": 0}
+    defective = next((x for x in by_reason
+                      if x["reason"] == "Defective/damaged"),
+                     zero_reason)
+    wrong_item = next((x for x in by_reason
+                       if x["reason"] == "Wrong item sent"),
+                      zero_reason)
+    # channel to compare the worst against: the busiest channel,
+    # unless that is the worst itself — then the best-rate channel
+    busiest_chan = max(by_channel, key=lambda x: x["orders"])
+    ref_chan = (busiest_chan if busiest_chan["channel"]
+                != worst_chan["channel"] else best_chan)
+    # category with the most store-caused returns (defective +
+    # wrong item sent) — where the dispatch check starts
+    store_caused = [r for r in returned if r["return_reason"] in
+                    ("Defective/damaged", "Wrong item sent")]
+    qc_category = worst_cat["category"]
+    if store_caused:
+        qc_category = max(
+            categories,
+            key=lambda c: sum(1 for r in store_caused
+                              if r["category"] == c))
+    if top_reason["reason"] == "Wrong size":
+        action1_title = "Fix sizing first — it is the biggest leak"
+        action1_advice = ("Publish real measurements and a size "
+                          f"chart on the {worst_cat['category']} "
+                          "listings before spending on anything "
+                          "else.")
+    else:
+        action1_title = (f"Fix {top_reason['reason'].lower()} "
+                         "first — it is the biggest leak")
+        action1_advice = (f"Fix the {worst_cat['category']} "
+                          "listings behind it before spending on "
+                          "anything else.")
     actions = [
         {
-            "title": "Fix sizing first — it is the biggest leak",
+            "title": action1_title,
             "detail": f"{top_reason['reason']} is the top return "
                       f"reason: {top_reason['returns']} of "
                       f"{len(returned)} returns "
                       f"({top_reason['pct_of_returns']}%), costing "
                       f"PKR {top_reason['money_lost']:,} "
                       f"({top_reason['pct_of_money_lost']}% of all "
-                      f"money lost). Fashion is the worst category "
+                      f"money lost). {worst_cat['category']} is "
+                      f"the worst category "
                       f"({worst_cat['return_rate']}% return rate, "
-                      f"PKR {fashion_lost['money_lost']:,} lost) and "
+                      f"PKR {worst_cat['money_lost']:,} lost) and "
                       f"{worst_prod_rate['product_name']} is the "
                       f"worst product by rate "
                       f"({worst_prod_rate['return_rate']}%, "
                       f"{worst_prod_rate['returns']} of "
-                      f"{worst_prod_rate['orders']} orders). Publish "
-                      f"real measurements and a size chart on the "
-                      f"Fashion listings before spending on anything "
-                      f"else.",
+                      f"{worst_prod_rate['orders']} orders). "
+                      f"{action1_advice}",
         },
         {
             "title": f"Tighten the {worst_chan['channel']} channel",
@@ -222,12 +265,13 @@ def main():
                       f"PKR {worst_chan['money_lost']:,}. Check that "
                       f"its listing photos, sizes and descriptions "
                       f"match what is actually shipped — the gap "
-                      f"against the Website channel is a listing "
-                      f"problem, not a customer problem.",
+                      f"against the {ref_chan['channel']} channel "
+                      f"is a listing problem, not a customer "
+                      f"problem.",
         },
         {
             "title": "Quality-check before dispatch, starting with "
-                      "Electronics",
+                      f"{qc_category}",
             "detail": f"Defective/damaged ({defective['returns']} "
                       f"returns, PKR {defective['money_lost']:,} "
                       f"lost) plus wrong item sent "
@@ -243,25 +287,26 @@ def main():
                       f"removes most of it.",
         },
         {
-            "title": "Plan for the sale spike before the next one",
+            "title": f"Plan for a month like "
+                     f"{worst_month['month']} before the next one",
             "detail": f"{worst_month['month']} had the highest "
-                      f"return rate of the half year "
+                      f"return rate of the period "
                       f"({worst_month['return_rate']}%, "
                       f"{worst_month['returns']} returns) and "
                       f"{worst_month_money['month']} lost the most "
                       f"money (PKR "
-                      f"{worst_month_money['money_lost']:,}). Sale "
+                      f"{worst_month_money['money_lost']:,}). Peak "
                       f"months bring the volume — and the returns. "
                       f"Staff the returns desk and tighten size and "
-                      f"quality checks before the next sale, not "
+                      f"quality checks before the next peak, not "
                       f"after it.",
         },
     ]
 
     summary = {
         "store": "PakBazaar (SAMPLE)",
-        "period": "2026-01-01 to 2026-06-30",
-        "days": 181,
+        "period": f"{first_day} to {last_day}",
+        "days": n_days,
         "total_orders": total,
         "total_returns": len(returned),
         "return_rate": overall["return_rate"],
@@ -295,6 +340,8 @@ def main():
         "top_reason_returns": top_reason["returns"],
         "top_reason_money_lost": top_reason["money_lost"],
         "top_reason_by_money": top_reason_money["reason"],
+        "top_reason_by_money_returns": top_reason_money["returns"],
+        "top_reason_by_money_value": top_reason_money["money_lost"],
         "by_product": by_product,
         "worst_product_by_rate": worst_prod_rate["product_name"],
         "worst_product_by_rate_value": worst_prod_rate["return_rate"],
@@ -362,13 +409,96 @@ def main():
                  "avg_order_value", "top_reason"]}
                for p in by_product])
 
-    # findings report (markdown) — every number from the data above
+    # findings report (markdown) — every number and every named
+    # claim from the data above, never typed from the sample
     ov = overall
+    worst_cat_share = pct(worst_cat["money_lost"], ov["money_lost"])
+    cat_share_text = ("more than half of all money lost sits in "
+                      "one category" if worst_cat_share > 50 else
+                      f"{worst_cat_share}% of all money lost sits "
+                      "in one category")
+    chan_money_leader = max(by_channel, key=lambda x: x["money_lost"])
+    rates_asc = sorted(by_channel, key=lambda x: x["return_rate"])
+    rank_words = ["the lowest", "the second lowest",
+                  "the third lowest"]
+    leader_rank = rates_asc.index(chan_money_leader)
+    leader_rank_text = (rank_words[leader_rank]
+                        if leader_rank < len(rank_words)
+                        else f"rank {leader_rank + 1} of "
+                             f"{len(rates_asc)} from the lowest")
+    if chan_money_leader["channel"] == worst_chan["channel"]:
+        chan_text = (f"{worst_chan['channel']} also lost the most "
+                     f"money in absolute terms (PKR "
+                     f"{worst_chan['money_lost']:,}) — it is the "
+                     "channel problem on both rate and money.")
+    else:
+        leader_why = ("because it carries the most orders"
+                      if chan_money_leader["orders"]
+                      == max(c["orders"] for c in by_channel)
+                      else f"on {chan_money_leader['orders']} "
+                           "orders")
+        chan_text = (f"{chan_money_leader['channel']} lost the "
+                     f"most money in absolute terms (PKR "
+                     f"{chan_money_leader['money_lost']:,}) "
+                     f"{leader_why} — its rate is "
+                     f"{leader_rank_text}, so the channel problem "
+                     f"is {worst_chan['channel']}, not "
+                     f"{chan_money_leader['channel']}.")
+    if top_reason["reason"] == top_reason_money["reason"]:
+        reason_text = (f"**Top reason by count and by money: "
+                       f"{top_reason['reason']}** "
+                       f"({top_reason['returns']} returns, PKR "
+                       f"{top_reason['money_lost']:,} lost, "
+                       f"{top_reason['pct_of_money_lost']}% of all "
+                       "money lost).")
+    else:
+        reason_text = (f"**Top reason by count: "
+                       f"{top_reason['reason']}** "
+                       f"({top_reason['returns']} returns, PKR "
+                       f"{top_reason['money_lost']:,} lost). "
+                       f"**Top reason by money: "
+                       f"{top_reason_money['reason']}** "
+                       f"({top_reason_money['returns']} returns, "
+                       f"PKR {top_reason_money['money_lost']:,} "
+                       "lost) — count and money point at different "
+                       "reasons.")
+    changed_mind = [r for r in returned
+                    if r["return_reason"] == "Changed mind"]
+    sc_replaced_pct = pct(
+        sum(1 for r in store_caused
+            if r["resolution"] == "Replaced"), len(store_caused))
+    cm_refunded_pct = pct(
+        sum(1 for r in changed_mind
+            if r["resolution"] == "Refunded"), len(changed_mind))
+    if sc_replaced_pct > 50 and cm_refunded_pct > 50:
+        split_text = ("Defective and wrong-item orders are "
+                      "usually replaced; changed-mind orders are "
+                      "usually refunded.")
+    else:
+        split_text = (f"Defective and wrong-item orders were "
+                      f"replaced {sc_replaced_pct}% of the time; "
+                      f"changed-mind orders were refunded "
+                      f"{cm_refunded_pct}% of the time.")
+    if (worst_prod_rate["product_sku"]
+            != worst_prod_money["product_sku"]
+            and worst_prod_money["return_rate"]
+            < worst_prod_rate["return_rate"]):
+        prod_text = ("— a lower rate on a pricier product still "
+                     "costs more.")
+    elif (worst_prod_rate["product_sku"]
+            == worst_prod_money["product_sku"]):
+        prod_text = "— the same product leads on both."
+    else:
+        prod_text = "."
+    period_text = (
+        f"{date.fromisoformat(first_day):%a} {first_day} → "
+        f"{date.fromisoformat(last_day):%a} {last_day} "
+        f"({len(months)} months, {n_days} days)")
     L = [
         "# P21 — E-commerce Returns & Refunds Analysis: PakBazaar "
         "(SAMPLE)",
         "",
-        "**Period:** Thu 2026-01-01 → Tue 2026-06-30 (6 months, 181 days)",
+        f"**Period:** {period_text}",
         f"**Orders:** {total:,} · **Returns:** {len(returned)} "
         f"({ov['return_rate']}%) · **Gross revenue:** "
         f"PKR {ov['gross_revenue']:,} · **Refunded:** "
@@ -413,9 +543,8 @@ def main():
     L += [
         "",
         f"**Worst: {worst_cat['category']} ({worst_cat['return_rate']}%, "
-        f"PKR {worst_cat['money_lost']:,} lost)** — more than half of "
-        f"all money lost sits in one category. Best: "
-        f"{best_cat['category']} ({best_cat['return_rate']}%).",
+        f"PKR {worst_cat['money_lost']:,} lost)** — {cat_share_text}. "
+        f"Best: {best_cat['category']} ({best_cat['return_rate']}%).",
         "",
         "## 3. Return rate by channel",
         "",
@@ -433,11 +562,7 @@ def main():
         "",
         f"**Worst: {worst_chan['channel']} ({worst_chan['return_rate']}%)** "
         f"against best {best_chan['channel']} "
-        f"({best_chan['return_rate']}%). Website lost the most money "
-        f"in absolute terms (PKR "
-        f"{next(c['money_lost'] for c in by_channel if c['channel'] == 'Website'):,}) "
-        f"because it carries the most orders — its rate is the second "
-        f"lowest, so the channel problem is Daraz, not Website.",
+        f"({best_chan['return_rate']}%). {chan_text}",
         "",
         "## 4. Why customers send it back (reasons)",
         "",
@@ -454,10 +579,7 @@ def main():
                  f"{x['pct_of_money_lost']}% |")
     L += [
         "",
-        f"**Top reason by count and by money: {top_reason['reason']}** "
-        f"({top_reason['returns']} returns, "
-        f"PKR {top_reason['money_lost']:,} lost, "
-        f"{top_reason['pct_of_money_lost']}% of all money lost). "
+        f"{reason_text} "
         f"Defective/damaged plus wrong item sent — the returns the "
         f"store itself caused — cost "
         f"PKR {defective['money_lost'] + wrong_item['money_lost']:,} "
@@ -470,8 +592,7 @@ def main():
         f"replaced ({pct(replaced_n, len(returned))}%). Refunds are "
         f"where the money goes: every refunded order gives the full "
         f"order value back, while a replacement only costs the "
-        f"return shipping. Defective and wrong-item orders are "
-        f"usually replaced; changed-mind orders are usually refunded.",
+        f"return shipping. {split_text}",
         "",
         "## 6. Top problem products",
         "",
@@ -492,8 +613,8 @@ def main():
         f"{worst_prod_rate['orders']} orders).** Worst by money lost: "
         f"**{worst_prod_money['product_name']} "
         f"(PKR {worst_prod_money['money_lost']:,}, "
-        f"{worst_prod_money['returns']} returns)** — a lower rate on "
-        f"a pricier product still costs more. Fix the rate-worst "
+        f"{worst_prod_money['returns']} returns)** {prod_text} "
+        f"Fix the rate-worst "
         f"product first for customers, the money-worst one first for "
         f"the bank balance.",
         "",
@@ -513,12 +634,10 @@ def main():
     L += [
         "",
         f"**Worst month by rate: {worst_month['month']} "
-        f"({worst_month['return_rate']}%)** — the March sale spike. "
-        f"But the most money was lost in "
-        f"**{worst_month_money['month']} "
-        f"(PKR {worst_month_money['money_lost']:,})**, when pricier "
-        f"orders came back. Best month: {best_month['month']} "
-        f"({best_month['return_rate']}%).",
+        f"({worst_month['return_rate']}%)**. The most money was "
+        f"lost in **{worst_month_money['month']} "
+        f"(PKR {worst_month_money['money_lost']:,})**. Best month: "
+        f"{best_month['month']} ({best_month['return_rate']}%).",
         "",
         "## 8. Four actions — fix first, in this order",
         "",

@@ -15,6 +15,7 @@ and produces:
 Run:  python3 src/build_report.py
 """
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -40,7 +41,12 @@ CHART_MO = ROOT / "outputs" / "monthly_return_rate.png"
 CHART_RS = ROOT / "outputs" / "reason_money_lost.png"
 PDF = ROOT / "outputs" / "returns_report.pdf"
 
-s = json.loads(SUMMARY.read_text(encoding="utf-8"))
+try:
+    s = json.loads(SUMMARY.read_text(encoding="utf-8"))
+except FileNotFoundError:
+    print(f"FAIL: summary not found: {SUMMARY} — run "
+          "src/analyze.py first.")
+    sys.exit(1)
 TOT = s["total_orders"]
 RET = s["total_returns"]
 CAT = sorted(s["by_category"], key=lambda x: -x["return_rate"])
@@ -56,7 +62,8 @@ rates = [m["return_rate"] for m in MO]
 fig, ax = plt.subplots(figsize=(8, 3.2))
 ax.bar(months, rates, width=0.55, color="#1F4E79")
 ax.set_ylabel("Return rate (%)")
-ax.set_title("Monthly return rate — PakBazaar (SAMPLE, Jan–Jun 2026)")
+ax.set_title(f"Monthly return rate — PakBazaar (SAMPLE, "
+             f"{months[0]} to {months[-1]})")
 for i, v in enumerate(rates):
     ax.text(i, v + 0.5, f"{v}%", ha="center", fontsize=9)
 fig.tight_layout()
@@ -98,9 +105,9 @@ story = [
     Paragraph("PakBazaar — E-commerce Returns & Refunds Analysis",
               styles["Title"]),
     Paragraph("Orders analysed by category, channel, product, reason "
-              "and month · 1 Jan – 30 Jun 2026 (6 months, 181 days) · "
-              "SAMPLE data — fictional Pakistani online store, "
-              "generated for this delivery (seed 20261117)",
+              f"and month · {s['period']} ({len(MO)} months, "
+              f"{s['days']} days) · SAMPLE data — fictional "
+              "Pakistani online store, generated for this delivery",
               styles["Normal"]),
     Spacer(1, 0.1 * cm),
     Paragraph(
@@ -180,11 +187,23 @@ story.append(table(rs_rows,
 story.append(Spacer(1, 0.12 * cm))
 story.append(Image(str(CHART_RS), width=15.5 * cm, height=4.1 * cm))
 story.append(Spacer(1, 0.12 * cm))
+if s["top_reason"] == s["top_reason_by_money"]:
+    reason_line = (f"Top reason by count and by money: "
+                   f"<b>{s['top_reason']}</b> "
+                   f"({s['top_reason_returns']} returns, PKR "
+                   f"{s['top_reason_money_lost']:,} lost).")
+else:
+    reason_line = (f"Top reason by count: <b>{s['top_reason']}</b> "
+                   f"({s['top_reason_returns']} returns, PKR "
+                   f"{s['top_reason_money_lost']:,} lost). Top "
+                   f"reason by money: "
+                   f"<b>{s['top_reason_by_money']}</b> "
+                   f"({s['top_reason_by_money_returns']} returns, "
+                   f"PKR {s['top_reason_by_money_value']:,} lost) — "
+                   "count and money point at different reasons.")
 story.append(Paragraph(
-    f"Top reason by count and by money: <b>{s['top_reason']}</b> "
-    f"({s['top_reason_returns']} returns, "
-    f"PKR {s['top_reason_money_lost']:,} lost). Money lost = refunded "
-    f"revenue + return shipping cost.",
+    f"{reason_line} Money lost = refunded revenue + return "
+    "shipping cost.",
     styles["Normal"]))
 story.append(Spacer(1, 0.1 * cm))
 story.append(Paragraph("<b>Top problem products (by return rate)</b>",
@@ -225,7 +244,7 @@ story.append(Image(str(CHART_MO), width=15.5 * cm, height=3.5 * cm))
 story.append(Spacer(1, 0.12 * cm))
 story.append(Paragraph(
     f"Worst month by rate: <b>{s['worst_month']} "
-    f"({s['worst_month_return_rate']}%)</b> — the March sale spike. "
+    f"({s['worst_month_return_rate']}%)</b>. "
     f"Most money lost in <b>{s['worst_month_by_money']} "
     f"(PKR {s['worst_month_by_money_value']:,})</b>. Best month: "
     f"{s['best_month']} ({s['best_month_return_rate']}%).",
@@ -242,7 +261,7 @@ story.append(Paragraph(
     "Method: every number above is recomputed from "
     "data/raw/orders_SAMPLE.csv by src/analyze.py and verified by "
     "src/checks.py. The workbook carries the same numbers as live "
-    "formulas. Limits: return rates from 1,200 orders are an "
+    f"formulas. Limits: return rates from {TOT:,} orders are an "
     "estimate, not a census — a product with few orders has a wider "
     "margin of error. Return reasons are the customer's stated "
     "reason; a 'quality not as expected' return can hide a sizing "

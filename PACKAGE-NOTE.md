@@ -40,5 +40,5 @@ as the worst category (30.17%, PKR 317,659 lost), Daraz found as
 the worst channel (21.30%), Women's Lawn 3pc Suit found as the
 worst product by rate (33.33%) and Running Sneakers as the worst
 by money lost (PKR 105,378), March found as the worst month by
-rate (23.73%), 346 automated checks passing, and a 2-page PDF
+rate (23.73%), 368 automated checks passing, and a 2-page PDF
 the buyer sees before ordering.
